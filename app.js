@@ -216,7 +216,7 @@ function popGene(g) { g.classList.remove("pop"); void g.offsetWidth; g.classList
   const W = cv.width, H = cv.height;
   const r = rng(42);
   let wolves, prey, step;
-  const STEPS = 220;
+  const STEPS = 300;
   function reset() {
     prey = { x: 80 + r() * (W - 160), y: 70 + r() * (H - 140) };
     wolves = Array.from({ length: 16 }, () => ({ x: r() * W, y: r() * H, trail: [] }));
@@ -227,7 +227,7 @@ function popGene(g) { g.classList.remove("pop"); void g.offsetWidth; g.classList
   let acc = 0;
   const loop = slideLoop(4, (t, dt) => {
     acc += dt;
-    if (acc > 45) {
+    if (acc > 40) {
       acc = 0;
       const a = 2 * (1 - step / STEPS);
       const sorted = [...wolves].sort((p, q) => f(p) - f(q));
@@ -239,9 +239,9 @@ function popGene(g) { g.classList.remove("pop"); void g.offsetWidth; g.classList
           nx += L.x - Ax * Math.abs(Cx * L.x - w.x);
           ny += L.y - Ay * Math.abs(Cy * L.y - w.y);
         });
-        w.x += (nx / 3 - w.x) * 0.35; w.y += (ny / 3 - w.y) * 0.35;
+        w.x += (nx / 3 - w.x) * 0.08; w.y += (ny / 3 - w.y) * 0.08;
         w.x = Math.max(6, Math.min(W - 6, w.x)); w.y = Math.max(6, Math.min(H - 6, w.y));
-        w.trail.push([w.x, w.y]); if (w.trail.length > 14) w.trail.shift();
+        w.trail.push([w.x, w.y]); if (w.trail.length > 22) w.trail.shift();
       });
       wolves.sort((p, q) => f(p) - f(q));
       step++;
@@ -257,7 +257,7 @@ function popGene(g) { g.classList.remove("pop"); void g.offsetWidth; g.classList
     for (let k = 1; k <= 6; k++) { ctx.strokeStyle = `rgba(79,209,197,${0.13 - k * 0.018})`; ctx.beginPath(); ctx.arc(prey.x, prey.y, k * 48, 0, 7); ctx.stroke(); }
     ctx.fillStyle = "#4fd1c5"; ctx.shadowColor = "#4fd1c5"; ctx.shadowBlur = 18;
     ctx.beginPath(); ctx.arc(prey.x, prey.y, 8, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
-    ctx.font = "600 12px JetBrains Mono, monospace"; ctx.fillText("mangsa (optimum)", prey.x + 12, prey.y - 12);
+    ctx.font = "600 12px JetBrains Mono, monospace"; ctx.fillText("● mangsa = solusi optimum", 14, 22);
     wolves.forEach((w, i) => {
       const col = i === 0 ? "#ff6b6b" : i === 1 ? "#f4a948" : i === 2 ? "#b794f6" : "#7c8bb0";
       ctx.strokeStyle = col + "55"; ctx.lineWidth = 2; ctx.beginPath();
