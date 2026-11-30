@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hybrid GA–GWO · Task Scheduling Cloud · Kelompok 5</title>
+<meta name="description" content="Presentasi interaktif algoritma Hybrid Genetic Algorithm – Grey Wolf Optimizer untuk penjadwalan task di cloud.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="progress"><div class="progress-bar" id="progress"></div></div>
+
+<main id="deck">
+
+<!-- 0 COVER -->
+<section class="slide cover active" data-title="Judul">
+  <canvas id="packCanvas" class="bg-canvas"></canvas>
+  <div class="cover-inner">
+    <p class="eyebrow reveal">Strategi Komputasi Awan · Kelompok 5 · Minggu 13–14</p>
+    <h1 class="reveal d1">Hybrid <span class="hl-ga">GA</span>–<span class="hl-gwo">GWO</span></h1>
+    <p class="lead reveal d2">Genetic Algorithm × Grey Wolf Optimizer untuk penjadwalan task independen pada VM cloud yang heterogen</p>
+    <div class="chip-row reveal d3">
+      <span class="chip">Pola C: metaheuristik + metaheuristik</span>
+      <span class="chip">CloudSim 7.0.1</span>
+      <span class="chip">Dataset GoCJ</span>
+    </div>
+    <p class="hint reveal d4">Tekan <kbd>→</kbd> / <kbd>Spasi</kbd> untuk lanjut · <kbd>F</kbd> layar penuh</p>
+  </div>
+</section>
+
+<!-- 1 MASALAH -->
+<section class="slide" data-title="Masalah">
+  <div class="wrap two">
+    <div>
+      <p class="eyebrow">01 · Masalah</p>
+      <h2>Ke VM mana setiap task harus dikirim?</h2>
+      <p>Ada <b>N task independen</b> (100–1000 job GoCJ, ukuran 15.000–900.000 MI) dan <b>8 VM</b> dengan kecepatan berbeda. Task tidak bisa dipotong (non-preemptive), dan satu VM mengerjakan antreannya satu per satu.</p>
+      <ul class="ticks">
+        <li class="frag">VM kecil V0–V3: <b>500 MIPS</b></li>
+        <li class="frag">VM besar V4–V7: <b>1000 MIPS</b></li>
+        <li class="frag">Tujuan: <b>makespan</b> (waktu selesai VM terakhir) sekecil mungkin, utilisasi setinggi mungkin</li>
+        <li class="frag">Ruang solusi: 8<sup>N</sup> → untuk 1000 task ada 10<sup>903</sup> kemungkinan</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <div class="vm-flow" id="vmFlow"></div>
+      <p class="caption">Task berdatangan dan dibagikan ke 8 VM. Batang menunjukkan beban (detik) tiap VM.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 2 REPRESENTASI -->
+<section class="slide" data-title="Representasi">
+  <div class="wrap">
+    <p class="eyebrow">02 · Representasi solusi & fitness</p>
+    <h2>Satu serigala = satu jadwal lengkap</h2>
+    <p>Solusi ditulis sebagai vektor bilangan bulat. Gen ke-<i>i</i> berisi nomor VM untuk task ke-<i>i</i>. Representasi ini <b>selalu feasible</b>: setiap task mendapat tepat satu VM.</p>
+    <div class="chromo-demo">
+      <div class="chromo-labels" id="chromoTasks"></div>
+      <div class="chromo" id="chromoMain"></div>
+    </div>
+    <div class="formula-grid">
+      <div class="formula frag">
+        <div class="f-title">Fitness (diminimalkan)</div>
+        <div class="f-body">F(x) = w<sub>1</sub> · <span class="frac"><span>makespan</span><span>LB</span></span> − w<sub>2</sub> · U</div>
+        <div class="f-note">w<sub>1</sub> = w<sub>2</sub> = 0.5 (juga diuji 0.3/0.7 dan 0.7/0.3)</div>
+      </div>
+      <div class="formula frag">
+        <div class="f-title">Batas bawah makespan</div>
+        <div class="f-body">LB = <span class="frac"><span>Σ L<sub>i</sub></span><span>Σ MIPS<sub>j</sub></span></span></div>
+        <div class="f-note">makespan ideal bila beban terbagi sempurna</div>
+      </div>
+      <div class="formula frag">
+        <div class="f-title">Utilisasi</div>
+        <div class="f-body">U = <span class="frac"><span>Σ busy<sub>j</sub></span><span>M · makespan</span></span></div>
+        <div class="f-note">1 berarti semua VM selesai bersamaan</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 3 KENAPA HYBRID -->
+<section class="slide" data-title="Kenapa hybrid">
+  <div class="wrap">
+    <p class="eyebrow">03 · Kenapa digabung?</p>
+    <h2>Dua algoritma, dua kekuatan</h2>
+    <div class="vs">
+      <div class="card gwo frag">
+        <div class="card-icon">🐺</div>
+        <h3>Grey Wolf Optimizer</h3>
+        <p>Kawanan mengikuti tiga pemimpin terbaik (α, β, δ). <b>Cepat mengarah</b> ke daerah solusi bagus.</p>
+        <p class="muted">Risiko: semua serigala jadi mirip α, lalu pencarian macet (konvergensi prematur).</p>
+      </div>
+      <div class="plus frag">+</div>
+      <div class="card ga frag">
+        <div class="card-icon">🧬</div>
+        <h3>Genetic Algorithm</h3>
+        <p>Seleksi, crossover, dan mutasi <b>mencampur dan mengacak ulang</b> gen sehingga populasi tetap beragam.</p>
+        <p class="muted">Risiko: tanpa arah yang kuat, perbaikan bisa lambat.</p>
+      </div>
+    </div>
+    <p class="center frag">Setiap generasi menjalankan <b class="hl-gwo">GWO</b> lebih dulu (arah), lalu <b class="hl-ga">GA</b> (keragaman). Landasan: Gobalakrishnan & Arun (2018), <i>Genetic Gray Wolf Optimization</i>.</p>
+  </div>
+</section>
+
+<!-- 4 HIERARKI -->
+<section class="slide" data-title="Hierarki serigala">
+  <div class="wrap two">
+    <div>
+      <p class="eyebrow">04 · Grey Wolf Optimizer</p>
+      <h2>Hierarki kawanan</h2>
+      <p>Populasi diurutkan berdasarkan fitness setiap generasi.</p>
+      <ul class="rank">
+        <li class="frag"><span class="badge a">α</span> serigala terbaik</li>
+        <li class="frag"><span class="badge b">β</span> terbaik kedua</li>
+        <li class="frag"><span class="badge d">δ</span> terbaik ketiga</li>
+        <li class="frag"><span class="badge o">ω</span> 27 serigala lain, mengikuti ketiga pemimpin</li>
+      </ul>
+      <p class="frag">Pada GWO kontinu, posisi baru adalah rata-rata tarikan ketiga pemimpin: <code>X' = (X₁ + X₂ + X₃) / 3</code>. Nilai <code>a</code> turun dari 2 ke 0, sehingga kawanan berpindah dari <b>berburu menyebar</b> ke <b>mengepung mangsa</b>.</p>
+    </div>
+    <div class="panel">
+      <canvas id="huntCanvas" width="560" height="440"></canvas>
+      <div class="mini-ctrl">
+        <span>a = <b id="huntA">2.00</b></span>
+        <span id="huntPhase" class="pill explore">eksplorasi</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 GWO DISKRET -->
+<section class="slide" data-title="GWO diskret">
+  <div class="wrap">
+    <p class="eyebrow">05 · Adaptasi ke ruang diskret</p>
+    <h2>Nomor VM tidak punya "jarak", jadi GWO bekerja per gen</h2>
+    <div class="two tight">
+      <div>
+        <div class="formula">
+          <div class="f-title">Aturan update per gen j</div>
+          <div class="cases">
+            <span class="lhs">x'<sub>ij</sub> =</span>
+            <span class="brace">{</span>
+            <span class="rows"><span><b class="hl-gwo">L<sub>j</sub></b> &nbsp;jika |A| &lt; 1 <i class="muted">→ ikuti leader L ∈ {α, β, δ}</i></span><span><b>x<sub>ij</sub></b> &nbsp;jika |A| ≥ 1 <i class="muted">→ pertahankan gen sendiri</i></span></span>
+          </div>
+          <div class="f-note">A = 2·a·r − a, &nbsp; r ~ U(0,1), &nbsp; a = 2(1 − FE / FE<sub>max</sub>)</div>
+        </div>
+        <label class="slider">
+          <span>Progres pencarian FE / FE<sub>max</sub>: <b id="feLbl">0%</b></span>
+          <input type="range" id="feSlider" min="0" max="100" value="0">
+        </label>
+        <div class="stats3">
+          <div><span class="k">a</span><b id="aVal">2.00</b></div>
+          <div><span class="k">P(ikut leader)</span><b id="pVal">50%</b></div>
+          <div><span class="k">Fase</span><b id="phaseVal">eksplorasi</b></div>
+        </div>
+        <p class="muted">P(|A| &lt; 1) = min(1, 1/a). Di awal, setengah gen ikut leader. Setelah a ≤ 1 (lewat 50% anggaran), semua gen ikut leader. Mutasi GA yang menjaga keragaman.</p>
+      </div>
+      <div class="panel">
+        <div class="gene-rows" id="geneRows"></div>
+        <button class="btn" id="geneBtn">▶ Jalankan update GWO</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 6 GA -->
+<section class="slide" data-title="Fase GA">
+  <div class="wrap">
+    <p class="eyebrow">06 · Fase Genetic Algorithm</p>
+    <h2>Seleksi → crossover → mutasi</h2>
+    <div class="ga-stage" id="gaStage">
+      <div class="ga-steps">
+        <div class="ga-step" data-s="0"><b>1</b> Elitisme<span>2 terbaik dari (populasi GWO ∪ {α, β}) langsung lolos</span></div>
+        <div class="ga-step" data-s="1"><b>2</b> Turnamen<span>ambil 2 acak, yang lebih baik jadi induk</span></div>
+        <div class="ga-step" data-s="2"><b>3</b> Uniform crossover<span>p<sub>c</sub> = 0.9, tiap gen 50% ditukar</span></div>
+        <div class="ga-step" data-s="3"><b>4</b> Mutasi reset acak<span>p<sub>m</sub> = 1/N, rata-rata 1 gen per anak</span></div>
+      </div>
+      <div class="ga-view">
+        <div class="ga-row"><span class="tag">Induk 1</span><div class="chromo" id="p1"></div></div>
+        <div class="ga-row"><span class="tag">Induk 2</span><div class="chromo" id="p2"></div></div>
+        <div class="ga-row mask-row"><span class="tag">Masker</span><div class="chromo mask" id="mask"></div></div>
+        <div class="ga-row"><span class="tag">Anak 1</span><div class="chromo" id="c1"></div></div>
+        <div class="ga-row"><span class="tag">Anak 2</span><div class="chromo" id="c2"></div></div>
+        <button class="btn" id="gaBtn">▶ Animasi GA</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 7 ALUR -->
+<section class="slide" data-title="Alur satu generasi">
+  <div class="wrap two">
+    <div>
+      <p class="eyebrow">07 · Integrasi</p>
+      <h2>Satu generasi = 58 evaluasi</h2>
+      <p>Semua metaheuristik mendapat anggaran yang sama: <b>6000 evaluasi fitness</b>, populasi 30, dan seed yang sama. Jadi perbandingannya adil.</p>
+      <div class="fe-meter">
+        <div class="fe-top"><span>FE terpakai</span><b id="feCount">30</b><span>/ 6000</span></div>
+        <div class="fe-bar"><div id="feFill"></div></div>
+        <div class="fe-top"><span>Generasi</span><b id="genCount">0</b></div>
+      </div>
+      <pre class="code"><span class="c">// pseudocode ringkas</span>
+X ← 30 jadwal acak; evaluasi
+<b>loop</b> sampai FE = 6000:
+  α,β,δ ← 3 terbaik;  a ← 2(1 − FE/FEmax)
+  W ← <span class="hl-gwo">GWO_diskret</span>(X)        <span class="c">// +30 FE</span>
+  elit ← 2 terbaik (W ∪ {α,β})
+  anak ← <span class="hl-ga">turnamen→crossover→mutasi</span>(W) <span class="c">// +28 FE</span>
+  X ← elit + anak
+<b>return</b> solusi terbaik yang pernah dievaluasi</pre>
+    </div>
+    <div class="panel flow" id="flow">
+      <div class="node start" data-n="0">Mulai: 30 serigala acak</div>
+      <div class="arrow"></div>
+      <div class="node" data-n="1">Urutkan → α, β, δ · hitung a</div>
+      <div class="arrow"></div>
+      <div class="node gwo" data-n="2">Fase GWO diskret (per gen)</div>
+      <div class="arrow"></div>
+      <div class="node" data-n="3">Evaluasi 30 serigala baru</div>
+      <div class="arrow"></div>
+      <div class="node ga" data-n="4">Fase GA: elit + turnamen + crossover + mutasi</div>
+      <div class="arrow"></div>
+      <div class="node" data-n="5">Evaluasi 28 offspring</div>
+      <div class="arrow"></div>
+      <div class="node cond" data-n="6">FE ≥ 6000 ?</div>
+      <div class="arrow"></div>
+      <div class="node end" data-n="7">Kirim jadwal terbaik ke CloudSim</div>
+      <div class="loopback" id="loopback">tidak → ulangi</div>
+    </div>
+  </div>
+</section>
+
+<!-- 8 DEMO -->
+<section class="slide" data-title="Demo langsung">
+  <div class="wrap">
+    <p class="eyebrow">08 · Demo langsung di browser</p>
+    <h2>GA–GWO pada GoCJ 100 task, dihitung real-time</h2>
+    <div class="demo">
+      <div class="demo-left">
+        <div class="demo-ctrl">
+          <button class="btn" id="runBtn">▶ Jalankan</button>
+          <button class="btn ghost" id="resetBtn">↺ Seed baru</button>
+          <label class="sel">Bandingkan:
+            <select id="cmpSel">
+              <option value="rr">Round Robin</option>
+              <option value="ga">GA-only (ablation)</option>
+              <option value="gwo">GWO-only (ablation)</option>
+            </select>
+          </label>
+        </div>
+        <div class="gantt-wrap">
+          <div class="gantt-title"><span class="hl-gwo">GA–GWO</span> <span class="muted" id="ganttInfo"></span></div>
+          <div class="gantt" id="ganttHybrid"></div>
+          <div class="gantt-title"><span id="cmpName">Round Robin</span> <span class="muted" id="cmpInfo"></span></div>
+          <div class="gantt" id="ganttCmp"></div>
+          <div class="lb-legend"><span class="lb-swatch"></span> garis putus-putus = LB (batas bawah)</div>
+        </div>
+      </div>
+      <div class="demo-right">
+        <div class="kpis">
+          <div class="kpi"><span>FE</span><b id="kFe">0</b></div>
+          <div class="kpi"><span>Makespan</span><b id="kMk">–</b></div>
+          <div class="kpi"><span>× LB</span><b id="kLb">–</b></div>
+          <div class="kpi"><span>Utilisasi</span><b id="kU">–</b></div>
+        </div>
+        <canvas id="convCanvas" width="520" height="260"></canvas>
+        <p class="caption">Fitness terbaik terhadap jumlah evaluasi (FE). Algoritma ini port JavaScript dari <code>HybridGAGWO.java</code>, dengan parameter yang sama.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 9 HASIL -->
+<section class="slide" data-title="Hasil">
+  <div class="wrap">
+    <p class="eyebrow">09 · Hasil eksperimen (30 run, bobot 0.5/0.5)</p>
+    <h2>Makespan pada 1000 task</h2>
+    <div class="two tight">
+      <div class="bars" id="bars"></div>
+      <div class="stat-cards">
+        <div class="sc frag"><b data-count="30" data-suffix="/30">0</b><span>konfigurasi GA–GWO signifikan lebih baik dari ABC (Mann–Whitney + Holm)</span></div>
+        <div class="sc frag"><b data-count="40" data-suffix="%">0</b><span>makespan lebih rendah dari Round Robin (34–56% di semua ukuran)</span></div>
+        <div class="sc frag"><b data-count="98.3" data-dec="1" data-suffix="%">0</b><span>utilisasi VM (ABC 90.2%, RR 66.8%)</span></div>
+        <div class="sc frag"><b data-count="150" data-prefix="≈" data-suffix=" ms">0</b><span>runtime untuk 1000 task, sekitar 5× ABC tapi tetap kecil</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 10 KONVERGENSI -->
+<section class="slide" data-title="Konvergensi">
+  <div class="wrap">
+    <p class="eyebrow">10 · Konvergensi</p>
+    <h2>GA–GWO turun jauh lebih cepat</h2>
+    <div class="two tight">
+      <div class="panel"><svg id="convSvg" viewBox="0 0 600 360"></svg></div>
+      <div>
+        <p>Rata-rata fitness terbaik dari 30 run pada 1000 task.</p>
+        <ul class="ticks">
+          <li class="frag">Setelah <b>600 FE</b>, GA–GWO sudah di 0.068. ABC butuh seluruh 6000 FE dan berhenti di 0.119.</li>
+          <li class="frag">Fitness akhir GA–GWO <b>0.020</b>, sekitar 6× lebih dekat ke batas bawah daripada ABC.</li>
+          <li class="frag">Makespan GA–GWO hanya <b>1.02× LB</b>. RR mencapai 1.69× LB.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 11 ABLATION -->
+<section class="slide" data-title="Ablation">
+  <div class="wrap">
+    <p class="eyebrow">11 · Ablation (disampaikan terbuka)</p>
+    <h2>Komponen mana yang paling bekerja?</h2>
+    <p>Setiap fase dimatikan bergantian, dengan operator dan anggaran FE yang identik.</p>
+    <div class="abl" id="abl"></div>
+    <div class="callout frag">
+      <b>Temuan jujur:</b> GA-only setara atau lebih baik daripada GA–GWO (lebih baik di 6/10 ukuran). Dalam rancangan integrasi saat ini, keunggulan GA–GWO terutama datang dari <span class="hl-ga">komponen GA</span>. GWO menambah tekanan eksploitasi yang membuat variansnya lebih besar. Mekanisme integrasi masih perlu dicocokkan dengan PDF paper.
+    </div>
+  </div>
+</section>
+
+<!-- 12 USE CASE -->
+<section class="slide" data-title="Use case">
+  <div class="wrap">
+    <p class="eyebrow">12 · Konteks real-world</p>
+    <h2>Batch job malam di cloud riset kampus</h2>
+    <p>Kampus menyewa 8 VM campuran. Antrean malam berisi ratusan job analisis independen yang harus selesai sebelum pagi.</p>
+    <div class="pipeline" id="pipeline">
+      <div class="pp">📥<b>Portal job</b><span>estimasi panjang L<sub>i</sub></span></div>
+      <div class="pp-line"><i></i></div>
+      <div class="pp core">🐺🧬<b>Scheduler GA–GWO</b><span>≈ 0.15 s untuk 1000 job</span></div>
+      <div class="pp-line"><i></i></div>
+      <div class="pp">📤<b>Dispatcher per VM</b><span>FIFO, non-preemptive</span></div>
+      <div class="pp-line"><i></i></div>
+      <div class="pp">📊<b>Monitoring</b><span>makespan, utilisasi</span></div>
+    </div>
+    <div class="formula-grid">
+      <div class="formula frag"><div class="f-title">Manfaat (simulasi)</div><div class="f-note">±40% lebih cepat dari RR, ±10% dari ABC; utilisasi ±98%</div></div>
+      <div class="formula frag"><div class="f-title">Skalabilitas</div><div class="f-note">O(FE · N): linier terhadap jumlah job</div></div>
+      <div class="formula frag"><div class="f-title">Batasan</div><div class="f-note">estimasi L<sub>i</sub> tidak akurat, job datang di tengah batch, VM gagal. Semua angka berasal dari simulasi CloudSim.</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 13 PENUTUP -->
+<section class="slide" data-title="Kesimpulan">
+  <canvas id="endCanvas" class="bg-canvas"></canvas>
+  <div class="wrap">
+    <p class="eyebrow">13 · Kesimpulan</p>
+    <h2>Ringkasnya</h2>
+    <ol class="concl">
+      <li class="frag"><b>GA–GWO adalah hybrid unggulan</b>: signifikan lebih baik dari ABC di 30/30 konfigurasi, dengan makespan 4–10% lebih rendah dari ABC dan 34–56% lebih rendah dari RR.</li>
+      <li class="frag"><b>Mendekati optimum</b>: 1.02× batas bawah dan utilisasi ±98%. Validasi CloudSim 40/40 lulus dan SelfTest 56/56 lulus.</li>
+      <li class="frag"><b>Trade-off</b>: runtime ±5× ABC, tapi hanya ±150 ms per 1000 task.</li>
+      <li class="frag"><b>Keterbatasan</b>: PDF paper belum terbaca, jadi urutan fase adalah keputusan implementasi. Ablation menunjukkan GA adalah penggerak utama.</li>
+    </ol>
+    <p class="thanks frag">Terima kasih 🐺 · Pertanyaan?</p>
+    <p class="muted small frag">Sumber kode & data: <a href="https://github.com/tiarafthzzhr/TUGAS-HYBRID-SOKA-KEL5" target="_blank" rel="noopener">github.com/tiarafthzzhr/TUGAS-HYBRID-SOKA-KEL5</a></p>
+  </div>
+</section>
+
+</main>
+
+<nav class="nav">
+  <button id="prevBtn" aria-label="Sebelumnya">‹</button>
+  <span id="slideNum">1 / 14</span>
+  <button id="nextBtn" aria-label="Berikutnya">›</button>
+</nav>
+<div class="dots" id="dots"></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
